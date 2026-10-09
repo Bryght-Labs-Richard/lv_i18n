@@ -2,7 +2,9 @@
 
 
 const assert = require('assert');
+const shell  = require('shelljs');
 const { join } = require('path');
+const { readFileSync, writeFileSync } = require('fs');
 
 
 const TranslationKeys = require('../../lib/translation_keys');
@@ -154,6 +156,65 @@ describe('TranslationKeys', function () {
       tk.removePhraseObj('en-GB', 'foo');
       assert.equal(tk.phrases.length, 1);
       assert.equal(tk.phrases[0].key, 'bar');
+    });
+  });
+
+  describe('Save', function () {
+    const tmp_dir = join(__dirname, 'fixtures', 'save.tmp');
+
+    beforeEach(function () {
+      shell.rm('-rf', tmp_dir);
+      shell.mkdir('-p', tmp_dir);
+    });
+
+    function load(content) {
+      let file = join(tmp_dir, 'test.yml');
+      writeFileSync(file, content);
+
+      let tk = new TranslationKeys();
+      tk.loadFile(file);
+      return { tk, file };
+    }
+
+    it('Should save phrase named like Object.prototype method', function () {
+      let { tk, file } = load('en-GB:\n  hasOwnProperty: x\n  foo: Foo\n');
+
+      tk.renamePhrase('en-GB', 'foo', 'bar');
+      tk.saveFiles();
+
+      assert.strictEqual(readFileSync(file, 'utf8'), 'en-GB:\n  hasOwnProperty: x\n  bar: Foo\n');
+    });
+
+    it('Should keep phrase renamed to itself', function () {
+      let { tk, file } = load('en-GB:\n  foo: Foo\n  bar: Bar\n');
+
+      tk.renamePhrase('en-GB', 'foo', 'foo');
+      tk.saveFiles();
+
+      assert.strictEqual(readFileSync(file, 'utf8'), 'en-GB:\n  foo: Foo\n  bar: Bar\n');
+    });
+
+    it('Should empty locale & file with all phrases removed', function () {
+      let { tk, file } = load('en-GB:\n  foo: Foo\nru-RU:\n  foo: Фу\n');
+
+      tk.removePhraseObj('en-GB', 'foo');
+      tk.removePhraseObj('ru-RU', 'foo');
+      tk.saveFiles();
+
+      assert.strictEqual(readFileSync(file, 'utf8'), 'en-GB: {}\nru-RU: {}\n');
+    });
+
+    it('Should not write unchanged files', function () {
+      let { tk, file } = load('en-GB:\n  foo: Foo\n');
+
+      writeFileSync(file, 'changed on disk\n');
+      tk.saveFiles();
+
+      assert.strictEqual(readFileSync(file, 'utf8'), 'changed on disk\n');
+    });
+
+    afterEach(function () {
+      shell.rm('-rf', tmp_dir);
     });
   });
 
